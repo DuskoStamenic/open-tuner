@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open tuner</title>
+<meta name="claude:search" content="A guitar tuner that listens through the microphone and names whatever note you pluck, for standard or alternate tunings. Clean bento-grid layout with a large needle gauge at the centre, tiles for frequency, cents and A4 reference, and a strings panel with a tuning picker for presets such as Drop D, DADGAD and Open G plus per-string editing. Light and dark theme toggle; a chromatic tuner like the usual online tuners.">
+<script>try{const t=JSON.parse(localStorage.getItem('tuner.theme'));if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f4,#111215);--card:light-dark(#ffffff,#1b1d22);--side:light-dark(#f5f5f4,#24262d);
+--ink:light-dark(#18181b,#f4f4f5);--mut:light-dark(#71717a,#a1a1aa);--line:light-dark(#e7e7e5,#2c2f36);
+--soft:light-dark(#efefed,#2a2c33);--navy:light-dark(#2d3648,#c9d2e3);--ok:light-dark(#15803d,#4ade80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:500 16px Inter,system-ui,sans-serif;color:var(--ink)}
+button,select,input{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px}
+button{cursor:pointer}
+button:hover{background:var(--side)}
+:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+main{max-width:1240px;margin:0 auto;padding:24px clamp(16px,4vw,40px) 40px;display:grid;gap:16px}
+header{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:13px}
+h1{font-size:clamp(26px,3.6vw,34px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:700}
+.status{display:flex;align-items:center;gap:7px;color:var(--mut);font-weight:500}
+.status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mut)}
+.status.on{color:var(--ok)}.status.on::before{background:var(--ok)}
+#theme{margin-left:auto;width:44px;padding:0;display:grid;place-items:center}
+#theme svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.bento{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"t t t s" "f c r s"}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px}
+.tuner{grid-area:t;display:flex;flex-direction:column}
+#dialwrap{margin-top:auto!important}.readout{margin-bottom:auto;padding-bottom:12px}
+.strs{grid-area:s;display:flex;flex-direction:column}
+.f{grid-area:f}.c{grid-area:c}.r{grid-area:r}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+h2{font-size:18px;font-weight:600;margin:0}
+.pill{background:var(--side);border-radius:999px;padding:5px 14px;font-size:14px;font-weight:500;display:flex;align-items:center;gap:7px}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mut)}
+.in .pill{color:var(--ok)}.in .pill::before{background:var(--ok)}
+#dialwrap{position:relative;margin-top:8px}
+#gauge{width:100%;max-width:620px;margin:0 auto;height:auto;display:block}
+.tk{stroke:var(--line)}.tk.mj{stroke:var(--mut)}.tk.z{stroke:var(--navy)}
+.tx{fill:var(--mut);font:13px Inter,sans-serif}
+.zone{stroke:var(--soft)}
+.in .zone{stroke:var(--ok);opacity:.35}
+.nd{stroke:var(--navy)}.pv{fill:var(--navy)}
+.readout{text-align:center;margin-top:-4px}
+#note{font-size:clamp(64px,10vw,104px);font-weight:700;letter-spacing:-.04em;line-height:1}
+#note sub{font-size:.38em;color:var(--mut);vertical-align:baseline;margin-left:4px;font-weight:600;letter-spacing:0}
+#hint{font-size:18px;font-weight:600;margin-top:8px;color:var(--mut)}
+.in #hint,.in #note{color:var(--ok)}
+#start{position:absolute;inset:0;margin:auto;width:min(280px,80%);height:56px;background:var(--navy);color:var(--card);border:0;font-weight:600;box-shadow:0 8px 24px #0003}
+#start:hover{background:var(--navy);opacity:.92}
+#err{color:#dc2626;font-weight:500;margin-top:6px}
+.tile{display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.lab{font-size:14px;color:var(--mut);font-weight:500}
+.tile b{font-size:clamp(28px,3vw,36px);font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.r input{width:100%;font-size:22px;font-weight:600}
+.tools{display:flex;gap:6px}
+.tools button{padding:0 12px}
+button[aria-pressed=true]{background:var(--navy);color:var(--card);border-color:var(--navy)}
+.pick{display:grid;gap:6px;margin:16px 0 8px}
+select{width:100%;appearance:none;padding-right:40px;font-weight:600;
+background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
+background-position:calc(100% - 20px) 50%,calc(100% - 15px) 50%;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
+#strings{display:grid}
+.str{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}
+.str:hover{background:var(--side)}
+.av{width:36px;height:36px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--mut)}
+.str .n{font-weight:600;font-size:16px}
+.str .o{font-size:13px;color:var(--mut)}
+.str.near .av,.str.lock .av{background:var(--navy);color:var(--card)}
+.str.lock{background:var(--side)}
+.str.done .o::after{content:" · tuned ✓";color:var(--ok)}
+.ed{display:none;gap:4px}
+.editing .ed{display:flex}
+.ed button{min-height:36px;padding:0 10px;font-size:15px}
+p.small{color:var(--mut);font-size:13px;margin:auto 0 0;padding-top:12px}
+@media(max-width:1020px){.bento{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"t t t" "f c r" "s s s"}}
+@media(max-width:600px){.bento{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"t t" "f c" "r r" "s s";gap:12px}.card{padding:18px 16px}h1{font-size:24px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="logo">OT</span><h1>Open tuner</h1><span class="status" id="status">Idle</span>
+    <button id="theme" aria-label="Switch theme"></button>
+  </header>
+
+  <div class="bento">
+    <section class="card tuner" id="dial" aria-live="polite">
+      <div class="head"><h2>Tuner</h2><span class="pill" id="pill">Waiting for a note</span></div>
+      <div id="dialwrap"><svg id="gauge" viewBox="0 0 400 215" aria-hidden="true"></svg><button id="start">Start listening</button></div>
+      <div class="readout"><div id="note">–</div><div id="hint">Pluck a string</div><div id="err"></div></div>
+    </section>
+
+    <section class="card tile f"><span class="lab">Frequency</span><b id="hz">–</b></section>
+    <section class="card tile c"><span class="lab">Cents</span><b id="cents">0</b></section>
+    <section class="card tile r"><label class="lab" for="a4">A4 reference (Hz)</label><input id="a4" type="number" min="415" max="466" step="1" value="440"></section>
+
+    <section class="card strs">
+      <div class="head"><h2>Strings</h2><div class="tools"><button id="play">Play</button><button id="edit" aria-pressed="false">Edit</button><button id="reset">Clear</button></div></div>
+      <div class="pick"><label class="lab" for="preset">Tuning</label><select id="preset"></select></div>
+      <div id="strings"></div>
+      <p class="small">Pluck any string and the tuner names the note. Near one of your strings it tunes to that string; tap a string to lock onto it. In edit mode use − / + or Set to take the note you are playing.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+const NAMES=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const PRESETS={
+  'Standard':[40,45,50,55,59,64],
+  'Half step down':[39,44,49,54,58,63],
+  'Drop D':[38,45,50,55,59,64],
+  'DADGAD':[38,45,50,55,57,62],
+  'B Modal':[35,42,47,52,54,59],
+  'Open D':[38,45,50,54,57,62],
+  'Open G':[38,43,50,55,59,62],
+  'Open E':[40,47,52,56,59,64],
+  'Open C':[36,43,48,55,60,64],
+  'Drop C':[36,43,48,53,57,62],
+  'C standard':[36,41,46,51,55,60]
+};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('tuner.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('tuner.'+k,JSON.stringify(v))}catch(e){}}};
+
+let tuning=store.get('tuning',PRESETS['Standard'].slice());
+let presetName=store.get('preset','Standard');
+let a4=store.get('a4',440);
+let lock=-1, editing=false, done=new Set();
+let cur=null; // {f, midiF}
+let needle=0, inTuneSince=0;
+
+const nm=m=>NAMES[((m%12)+12)%12];
+const oct=m=>Math.floor(m/12)-1;
+const freqOf=m=>a4*2**((m-69)/12);
+
+/* theme */
+const SUN='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON='<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+function paintTheme(){const d=isDark();$('theme').innerHTML=d?SUN:MOON;$('theme').setAttribute('aria-label',d?'Switch to light theme':'Switch to dark theme')}
+$('theme').onclick=()=>{const t=isDark()?'light':'dark';document.documentElement.dataset.theme=t;store.set('theme',t);paintTheme()};
+const mq=matchMedia('(prefers-color-scheme: dark)');mq.addEventListener&&mq.addEventListener('change',paintTheme);
+
+/* gauge */
+function drawGauge(){
+  const cx=200,cy=200,r=170;let s='';
+  s+=`<path class="zone" d="M${cx-r*Math.sin(.15)} ${cy-r*Math.cos(.15)} A${r} ${r} 0 0 1 ${cx+r*Math.sin(.15)} ${cy-r*Math.cos(.15)}" stroke-width="12" fill="none" stroke-linecap="round"/>`;
+  for(let c=-50;c<=50;c+=5){
+    const a=c/50*1.25,major=c%10===0,r1=r-(major?22:12);
+    s+=`<line x1="${cx+r*Math.sin(a)}" y1="${cy-r*Math.cos(a)}" x2="${cx+r1*Math.sin(a)}" y2="${cy-r1*Math.cos(a)}" class="tk${major?' mj':''}${c===0?' z':''}" stroke-width="${c===0?3:major?2:1.5}"/>`;
+    if(major&&c!==0&&Math.abs(c)%20===0)s+=`<text x="${cx+(r-40)*Math.sin(a)}" y="${cy-(r-40)*Math.cos(a)+5}" class="tx" text-anchor="middle">${c>0?'+':''}${c}</text>`;
+  }
+  s+=`<text x="26" y="208" class="tx">Flat</text><text x="374" y="208" class="tx" text-anchor="end">Sharp</text>`;
+  s+=`<g id="ndl" style="transform-origin:200px 200px"><line class="nd" x1="200" y1="200" x2="200" y2="40" stroke-width="5" stroke-linecap="round"/></g><circle class="pv" cx="200" cy="200" r="9"/>`;
+  $('gauge').innerHTML=s;
+}
+
+/* strings */
+function renderStrings(){
+  const n=tuning.length;
+  $('strings').className=editing?'editing':'';
+  $('strings').innerHTML=tuning.map((m,i)=>`<div class="str" data-i="${i}" role="button" tabindex="0" aria-label="String ${n-i}, ${nm(m)}${oct(m)}">
+    <span class="av">${n-i}</span><span><span class="n">${nm(m)}${oct(m)}</span><br><span class="o">String ${n-i} · ${freqOf(m).toFixed(1)} Hz</span></span>
+    <span class="ed"><button data-d="-1" aria-label="Lower string ${n-i}">−</button><button data-d="1" aria-label="Raise string ${n-i}">+</button><button data-set="1">Set</button></span></div>`).join('');
+  $('preset').value=presetName;
+  markStrings();
+}
+function nearest(){
+  if(!cur)return -1;
+  let best=-1,bd=1e9;
+  tuning.forEach((m,i)=>{const d=Math.abs(cur.midiF-m);if(d<bd){bd=d;best=i}});
+  return best;
+}
+// the string the needle aims at: locked string, or a string within ~60 cents of what you play
+function targetIndex(){
+  if(lock>=0)return lock;
+  const i=nearest();
+  return i>=0&&Math.abs(cur.midiF-tuning[i])<0.6?i:-1;
+}
+function markStrings(){
+  const t=targetIndex();
+  document.querySelectorAll('.str').forEach(el=>{
+    const i=+el.dataset.i;
+    el.classList.toggle('lock',i===lock);
+    el.classList.toggle('near',i===t&&lock<0);
+    el.classList.toggle('done',done.has(i));
+  });
+}
+function saveTuning(name){presetName=name;store.set('tuning',tuning);store.set('preset',name);done.clear();renderStrings()}
+
+$('preset').innerHTML=Object.keys(PRESETS).map(k=>`<option>${k}</option>`).join('')+'<option>Custom</option>';
+$('preset').onchange=e=>{const k=e.target.value;if(PRESETS[k])tuning=PRESETS[k].slice();lock=-1;saveTuning(k)};
+$('strings').onclick=e=>{
+  const card=e.target.closest('.str');if(!card)return;const i=+card.dataset.i;
+  const b=e.target.closest('button');
+  if(b&&b.dataset.d){tuning[i]+=+b.dataset.d;saveTuning('Custom');return}
+  if(b&&b.dataset.set){if(cur){tuning[i]=Math.round(cur.midiF);saveTuning('Custom')}else $('hint').textContent='Pluck the string first, then tap Set';return}
+  lock=lock===i?-1:i;
+  markStrings();
+};
+$('strings').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('str')){e.preventDefault();e.target.click()}};
+$('edit').onclick=()=>{editing=!editing;$('edit').setAttribute('aria-pressed',editing);$('edit').textContent=editing?'Done':'Edit';renderStrings()};
+$('a4').value=a4;$('a4').onchange=e=>{const v=+e.target.value;if(v>=400&&v<=480){a4=v;store.set('a4',v);renderStrings()}else e.target.value=a4};
+$('reset').onclick=()=>{done.clear();markStrings()};
+
+/* audio */
+let ctx,an,buf,sr;
+async function start(){
+  $('err').textContent='';
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+    await ctx.resume();
+    sr=ctx.sampleRate;
+    an=ctx.createAnalyser();an.fftSize=sr>50000?8192:4096;
+    ctx.createMediaStreamSource(stream).connect(an);
+    buf=new Float32Array(an.fftSize);
+    $('start').remove();$('status').textContent='Listening';$('status').classList.add('on');
+    loop();
+  }catch(e){
+    $('err').textContent=e&&e.name==='NotAllowedError'?'Microphone blocked. Allow it in the browser’s address bar, then reload.':'Could not open the microphone ('+(e&&e.name||e)+').';
+  }
+}
+$('start').onclick=start;
+
+function yin(x){
+  const minF=35,maxF=1400,maxT=Math.min(Math.floor(sr/minF),x.length>>1),minT=Math.floor(sr/maxF);
+  const W=x.length-maxT;
+  let rms=0;for(let i=0;i<x.length;i++)rms+=x[i]*x[i];rms=Math.sqrt(rms/x.length);
+  if(rms<0.008)return null;
+  const d=new Float32Array(maxT+1);
+  for(let t=1;t<=maxT;t++){let s=0;for(let i=0;i<W;i++){const v=x[i]-x[i+t];s+=v*v}d[t]=s}
+  let run=0;d[0]=1;
+  for(let t=1;t<=maxT;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
+  let tau=-1;
+  for(let t=minT;t<maxT;t++){if(d[t]<0.12){while(t+1<maxT&&d[t+1]<d[t])t++;tau=t;break}}
+  if(tau<0){let m=1;for(let t=minT;t<maxT;t++)if(d[t]<m){m=d[t];tau=t}if(m>0.25)return null}
+  const a=d[tau-1],b=d[tau],c=d[tau+1],den=a+c-2*b;
+  const shift=den?(a-c)/(2*den):0;
+  return sr/(tau+shift);
+}
+
+const hist=[];let lastHeard=0,frame=0;
+function loop(){
+  requestAnimationFrame(loop);
+  if(frame++%2)return render();
+  an.getFloatTimeDomainData(buf);
+  const f=yin(buf),now=performance.now();
+  if(f){
+    hist.push(f);if(hist.length>5)hist.shift();
+    const med=hist.slice().sort((a,b)=>a-b)[hist.length>>1];
+    cur={f:med,midiF:69+12*Math.log2(med/a4)};lastHeard=now;
+  }else if(now-lastHeard>1200){cur=null;hist.length=0}
+  render();
+}
+const nn=m=>`${nm(m)}${oct(m)}`;
+function render(){
+  const dial=$('dial');
+  if(!cur){$('note').innerHTML='–';$('hz').textContent='–';$('cents').textContent='0';$('hint').textContent='Pluck a string';dial.classList.remove('in');$('pill').textContent='Waiting for a note';needle*=.9;setNeedle();markStrings();return}
+  const ti=targetIndex(),n=tuning.length,played=Math.round(cur.midiF);
+  const target=ti>=0?tuning[ti]:played;
+  const cents=(cur.midiF-target)*100;
+  needle+=(Math.max(-50,Math.min(50,cents))-needle)*.25;setNeedle();
+  $('note').innerHTML=`${nm(target)}<sub>${oct(target)}</sub>`;
+  $('hz').textContent=cur.f.toFixed(1)+' Hz';
+  $('cents').textContent=(cents>0?'+':'')+Math.round(cents);
+  const ok=Math.abs(cents)<3&&ti>=0;
+  dial.classList.toggle('in',ok);
+  $('pill').textContent=ti<0?'Not in your tuning':ok?'In tune':Math.abs(cents)<15?'Close':cents<0?'Flat':'Sharp';
+  const dir=ok?'In tune':(cents<0?'Flat, tune up':'Sharp, tune down');
+  let h;
+  if(ti>=0&&Math.abs(cents)>=50)h=`String ${n-ti} → ${nn(target)} · you’re on ${nn(played)}, ${cents<0?'tune up':'tune down'}`;
+  else if(ti>=0)h=`String ${n-ti} · ${dir}`;
+  else{
+    const ni=nearest(),st=Math.round(tuning[ni]-cur.midiF);
+    h=`Not in your tuning · closest is string ${n-ni} (${nn(tuning[ni])}), ${Math.abs(st)} semitone${Math.abs(st)===1?'':'s'} ${st>0?'higher':'lower'}`;
+  }
+  $('hint').textContent=h;
+  if(ok&&ti>=0){if(!inTuneSince)inTuneSince=performance.now();else if(performance.now()-inTuneSince>500)done.add(ti)}else inTuneSince=0;
+  markStrings();
+}
+function setNeedle(){const g=$('ndl');if(g)g.style.transform=`rotate(${needle/50*1.25}rad)`}
+
+/* reference tone */
+$('play').onclick=()=>{
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+  const t0=targetIndex(),i=t0>=0?t0:0;
+  const f=freqOf(tuning[i]),t=ctx.currentTime,g=ctx.createGain();
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+2.5);
+  g.connect(ctx.destination);
+  [1,2,3].forEach((h,k)=>{const o=ctx.createOscillator(),og=ctx.createGain();o.type='triangle';o.frequency.value=f*h;og.gain.value=[1,.4,.15][k];o.connect(og).connect(g);o.start(t);o.stop(t+2.6)});
+  $('hint').textContent=`Playing string ${tuning.length-i}: ${nn(tuning[i])}`;
+};
+
+drawGauge();renderStrings();paintTheme();
+}
+</script>
+</body>
+</html>
